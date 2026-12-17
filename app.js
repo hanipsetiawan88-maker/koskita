@@ -51,7 +51,8 @@
     moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
     user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
-    check: 'M5 12l5 5 9-10'
+    check: 'M5 12l5 5 9-10',
+    dl: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'
   };
   const ic = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n === 'dots' ? 3.2 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
@@ -185,7 +186,7 @@
 
   let cloudReady = false;
   let cloudErr = '';
-  const fresh = () => ({ tab: '', sub: null, draft: null, f: {}, lap: { kat: '', des: '', foto: null }, tl: { jenis: 'Pulang telat' }, lrole: 'pemilik', lid: '', lerr: '' });
+  const fresh = () => ({ tab: '', sub: null, draft: null, f: {}, q: {}, lap: { kat: '', des: '', foto: null }, tl: { jenis: 'Pulang telat' }, lrole: 'pemilik', lid: '', lerr: '' });
   let U = fresh();
 
   const kel = id => S.keluhan.find(k => k.id === id);
@@ -374,7 +375,7 @@
     return 0;
   }
 
-  function render() {
+  function render(restoreSearchKey) {
     const app = $('#app');
     if (!S.sess) {
       app.className = 'app';
@@ -399,6 +400,14 @@
       </div>
     </div>
     <nav class="bn">${tabs.map(t => `<button class="nb ${t.id === U.tab ? 'on' : ''}" data-act="tab" data-t="${t.id}"><i>${ic(t.i, 21)}</i>${t.l}</button>`).join('')}</nav>`;
+
+    if (restoreSearchKey) {
+      const inp = document.querySelector(`[data-q="${restoreSearchKey}"]`);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }
   }
 
   function sidebar(r, tabs) {
@@ -571,26 +580,30 @@
 
   function pKeluhan() {
     if (U.sub) return pDetail(U.sub);
-    const f = U.f.kel || 'Semua', so = U.f.sort || 'baru';
-    const srt = {
-      baru: (a, b) => b.dil - a.dil,
-      lama: (a, b) => a.dil - b.dil,
-      desak: (a, b) => (a.sel ? 9e15 + a.dil : rg(a).batas) - (b.sel ? 9e15 + b.dil : rg(b).batas),
-      kamar: (a, b) => a.no.localeCompare(b.no)
-    };
-    const a = S.keluhan.filter(k => f === 'Semua' || k.status === f).sort(srt[so]);
+    const f = U.f.kel || 'Semua', rng = U.f.rng || 'all', q = (U.q.keluhan || '').trim().toLowerCase();
+    const limits = { '4h': 4 * H, '24h': 24 * H, '48h': 48 * H, '7d': 7 * D };
+    const now = Date.now();
+    const a = S.keluhan.filter(k => {
+      if (f !== 'Semua' && k.status !== f) return false;
+      if (limits[rng] && (now - k.dil) > limits[rng]) return false;
+      if (!q) return true;
+      return (k.no + ' ' + k.kat + ' ' + k.des + ' ' + nama(k.pid)).toLowerCase().includes(q);
+    }).sort((x, y) => y.dil - x.dil);
 
     return `<div class="page-head">
       <div><h1 class="t">Kelola Keluhan</h1><div class="sm">${a.length} keluhan ditampilkan</div></div>
     </div>
     <div class="toolbar">
       <div class="fchips">${['Semua', 'Diterima', 'Dijadwalkan', 'Selesai'].map(s => `<button class="fc ${s === f ? 'on' : ''}" data-act="fKel" data-f="${s}">${s}</button>`).join('')}</div>
-      <div class="sortr"><span class="sm">Urutkan:</span><select class="in" data-ch="sort" aria-label="Urutkan">${[['baru', 'Terbaru'], ['lama', 'Terlama'], ['desak', 'Paling mendesak'], ['kamar', 'Nomor kamar']].map(([v, l]) => `<option value="${v}" ${v === so ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="toolbar-r">
+        <input class="search-in" type="search" data-q="keluhan" value="${esc(U.q.keluhan || '')}" placeholder="Cari kamar, kategori, penghuni..." aria-label="Cari keluhan">
+        <div class="sortr"><span class="sm">Waktu:</span><select class="in" data-ch="rng" aria-label="Filter rentang waktu">${[['all', 'Semua waktu'], ['4h', '4 jam terakhir'], ['24h', '24 jam terakhir'], ['48h', '48 jam terakhir'], ['7d', '7 hari terakhir']].map(([v, l]) => `<option value="${v}" ${v === rng ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
     </div>
     ${a.length ? `<div class="grid-2">${a.map(k => {
       const b = k.status === 'Diterima' ? 'Jadwalkan' : k.status === 'Dijadwalkan' ? 'Ubah Status' : 'Detail';
       return `<div class="card kc" data-act="openKel" data-id="${k.id}"><span class="dot">${ic('tool', 16)}</span><div><h4>Kamar ${esc(k.no)} · ${esc(k.kat)}</h4><p>${esc(k.des)}</p><p>${k.status === 'Dijadwalkan' ? 'Jadwal: ' + tgl(k.jadwal) + ' · ' + jam(k.jadwal) : k.sel ? 'Selesai ' + tgl(k.sel) : 'Dilaporkan ' + tgl(k.dil) + ' · ' + jam(k.dil)}</p>${wb(k)}<div class="row">${chip(k.status)}<span class="btn s">${b}</span></div></div></div>`;
-    }).join('')}</div>` : empty('Tidak ada keluhan di filter ini.')}`;
+    }).join('')}</div>` : empty('Tidak ada keluhan di rentang waktu ini.')}`;
   }
 
   function waTugas(k) {
@@ -642,12 +655,24 @@
 
   function pKamar() {
     const n = S.kamar.length, isi = S.kamar.filter(k => k.pid).length;
+    const f = U.f.km || 'Semua', q = (U.q.kamar || '').trim().toLowerCase();
+    const list = S.kamar.slice().sort((a, b) => a.no.localeCompare(b.no)).filter(k => {
+      const st = k.pid ? 'Terisi' : 'Kosong';
+      if (f !== 'Semua' && st !== f) return false;
+      if (!q) return true;
+      const p = penh(k.pid);
+      return (k.no + ' ' + k.fas + ' ' + (p ? p.nama : '')).toLowerCase().includes(q);
+    });
     return `<div class="page-head">
       <div><h1 class="t">Data Kamar</h1><div class="sm">${n} kamar · ${isi} terisi · ${n - isi} kosong</div></div>
       <button class="btn s" data-act="editKamar" data-no="">+ Tambah Kamar</button>
     </div>
-    <div class="grid-3">
-      ${S.kamar.slice().sort((a, b) => a.no.localeCompare(b.no)).map(k => {
+    <div class="toolbar">
+      <div class="fchips">${['Semua', 'Terisi', 'Kosong'].map(s => `<button class="fc ${s === f ? 'on' : ''}" data-act="fKm" data-f="${s}">${s}</button>`).join('')}</div>
+      <input class="search-in" type="search" data-q="kamar" value="${esc(U.q.kamar || '')}" placeholder="Cari nomor kamar, fasilitas, penghuni..." aria-label="Cari kamar">
+    </div>
+    ${list.length ? `<div class="grid-3">
+      ${list.map(k => {
         const p = penh(k.pid);
         return `<div class="card">
           <div class="row0"><h4 style="font-size:17px">Kamar ${esc(k.no)}</h4>${chip(p ? 'Terisi' : 'Kosong')}</div>
@@ -659,7 +684,7 @@
           </div>
         </div>`;
       }).join('')}
-    </div>`;
+    </div>` : empty('Tidak ada kamar yang cocok.')}`;
   }
 
   function remText(t) {
@@ -669,14 +694,20 @@
 
   function pTagihan() {
     autoTagihan();
-    const f = U.f.tg || 'Semua', now = Date.now();
+    const f = U.f.tg || 'Semua', q = (U.q.tagihan || '').trim().toLowerCase(), now = Date.now();
     const ord = { 'Menunggu konfirmasi': 0, 'Belum bayar': 1, 'Lunas': 2 };
     const all = S.tagihan.filter(t => penh(t.pid));
     const cnt = s => all.filter(t => t.status === s).length;
-    const a = all.filter(t => f === 'Semua' || t.status === f).sort((x, y) => ord[x.status] - ord[y.status] || x.mulai - y.mulai);
+    const a = all.filter(t => {
+      if (f !== 'Semua' && t.status !== f) return false;
+      if (!q) return true;
+      const k = kamarOf(t.pid) || {};
+      return (nama(t.pid) + ' ' + (k.no || '') + ' ' + per(t.mulai, t.bulan)).toLowerCase().includes(q);
+    }).sort((x, y) => ord[x.status] - ord[y.status] || x.mulai - y.mulai);
 
     return `<div class="page-head">
       <div><h1 class="t">Tagihan &amp; Pembayaran</h1><div class="sm">Pantau pembayaran sewa dan konfirmasi bukti transfer penghuni</div></div>
+      <button class="btn s xls" data-act="xlsTagihan">${ic('dl', 15)} Ekspor Excel</button>
     </div>
     <div class="st3 mb">
       <div class="stc">${chip('Belum bayar')}<span class="n red">${cnt('Belum bayar')}</span></div>
@@ -685,6 +716,7 @@
     </div>
     <div class="toolbar">
       <div class="fchips">${['Semua', 'Belum bayar', 'Menunggu konfirmasi', 'Lunas'].map(s => `<button class="fc ${s === f ? 'on' : ''}" data-act="fTg" data-f="${s}">${s === 'Menunggu konfirmasi' ? 'Menunggu' : s}</button>`).join('')}</div>
+      <input class="search-in" type="search" data-q="tagihan" value="${esc(U.q.tagihan || '')}" placeholder="Cari penghuni, kamar, periode..." aria-label="Cari tagihan">
     </div>
     ${a.length ? `<div class="grid-2">${a.map(t => {
       const k = kamarOf(t.pid) || {}, late = t.status === 'Belum bayar' && t.mulai < now;
@@ -701,7 +733,7 @@
         ${t.ingat ? `<p class="sm">Pengingat terakhir: ${tgl(t.ingat)} ${jam(t.ingat)}</p>` : ''}
         <div class="row" style="margin-top:auto;padding-top:10px">${act}</div>
       </div>`;
-    }).join('')}</div>` : empty('Tidak ada tagihan di filter ini.')}
+    }).join('')}</div>` : empty('Tidak ada tagihan yang cocok.')}
 
     <h3 class="sec">Jadwal Pembayaran</h3>
     <p class="sm">Tagihan dibuat otomatis 2 minggu sebelum periode baru dimulai.</p>
@@ -767,7 +799,10 @@
           <button class="btn blk mt">Simpan Target</button>
         </form>
 
-        <h3 class="sec">Riwayat Perbaikan</h3>
+        <div class="row0" style="margin:24px 0 10px">
+          <h3 class="sec m0">Riwayat Perbaikan</h3>
+          <button class="btn s xls" data-act="xlsRiwayat">${ic('dl', 14)} Ekspor Excel</button>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" class="mb">
           <select class="in" data-ch="rk" aria-label="Filter kamar"><option value="">Semua kamar</option>${S.kamar.map(k => `<option ${k.no === rk ? 'selected' : ''}>${esc(k.no)}</option>`).join('')}</select>
           <select class="in" data-ch="rc" aria-label="Filter kategori"><option value="">Semua kategori</option>${KAT.map(c => `<option ${c === rc ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -847,7 +882,8 @@
     const act = a.filter(k => !k.sel), done = a.filter(k => k.sel);
     const card = k => {
       const i = ['Diterima', 'Dijadwalkan', 'Selesai'].indexOf(k.status);
-      return `<div class="card"><div class="row0"><h4>${esc(k.kat)}</h4>${chip(k.status)}</div><p class="sm">${esc(k.des)}</p><div class="step">${['Diterima', 'Dijadwalkan', 'Selesai'].map((s, j) => `<div class="${j <= i ? 'on' : ''}"><i></i><span>${s}</span></div>`).join('')}</div><p class="sm">Dilaporkan ${tgl(k.dil)} · ${jam(k.dil)}${k.jadwal && !k.sel ? ` · <b class="or">Perbaikan ${hari(k.jadwal)} ${jam(k.jadwal)}</b>` : ''}</p>${wb(k)}</div>`;
+      const canEdit = k.status === 'Diterima';
+      return `<div class="card"><div class="row0"><h4>${esc(k.kat)}</h4>${chip(k.status)}</div><p class="sm">${esc(k.des)}</p><div class="step">${['Diterima', 'Dijadwalkan', 'Selesai'].map((s, j) => `<div class="${j <= i ? 'on' : ''}"><i></i><span>${s}</span></div>`).join('')}</div><p class="sm">Dilaporkan ${tgl(k.dil)} · ${jam(k.dil)}${k.jadwal && !k.sel ? ` · <b class="or">Perbaikan ${hari(k.jadwal)} ${jam(k.jadwal)}</b>` : ''}</p>${wb(k)}${canEdit ? `<div class="row" style="justify-content:flex-end"><button class="btn s o" data-act="editKelP" data-id="${k.id}">Ubah</button><button class="btn s del" data-act="delKelAsk" data-id="${k.id}">Hapus</button></div>` : ''}</div>`;
     };
     return `<div class="page-head">
       <div><h1 class="t">Keluhan Saya</h1><div class="sm">Pantau progres perbaikan kamar Anda</div></div>
@@ -1070,6 +1106,46 @@
     openSheet(`<h3>${esc(n)}</h3><p class="sm">${r[0].toUpperCase() + r.slice(1)} · The Hanna Kost</p><div class="mt">${dbBadge}</div><button class="btn blk mt2" data-act="logout">Keluar</button><button class="btn blk o mt" data-act="resetAsk">Pulihkan data contoh</button><button class="btn blk o mt" data-act="close">Tutup</button>`);
   }
 
+  function sheetEditKelP(id) {
+    const k = kel(id);
+    if (!k || k.status !== 'Diterima') return;
+    openSheet(`<h3>Ubah Keluhan</h3><p class="sm">Kamar ${esc(k.no)} · hanya bisa diubah selama status masih Diterima.</p>
+      <form id="fEditKelP" data-id="${k.id}">
+        <label class="f" for="ekat">Kategori</label>
+        <select class="in" id="ekat" name="kat">${KAT.map(c => `<option ${c === k.kat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <label class="f" for="edes">Deskripsi</label>
+        <textarea class="in" id="edes" name="des" rows="3">${esc(k.des)}</textarea>
+        <div class="err" id="ekerr" role="alert"></div>
+        <button class="btn blk mt">Simpan Perubahan</button>
+        <button type="button" class="btn blk o mt" data-act="close">Batal</button>
+      </form>`);
+  }
+
+  function exportExcel(filename, sheetName, rows) {
+    if (!rows.length) { toast('Tidak ada data untuk diekspor.'); return; }
+    if (window.XLSX && typeof window.XLSX.utils === 'object') {
+      const ws = window.XLSX.utils.json_to_sheet(rows);
+      const keys = Object.keys(rows[0]);
+      ws['!cols'] = keys.map(k => ({
+        wch: Math.min(42, Math.max(k.length + 2, ...rows.map(r => String(r[k] ?? '').length + 2)))
+      }));
+      const wbBook = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wbBook, ws, sheetName.slice(0, 31));
+      window.XLSX.writeFile(wbBook, filename + '.xlsx');
+      toast('File Excel (.xlsx) berhasil diunduh');
+      return;
+    }
+    const keys = Object.keys(rows[0]);
+    const csvCell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + [keys.map(csvCell).join(','), ...rows.map(r => keys.map(k => csvCell(r[k])).join(','))].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = filename + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('File CSV (Excel) berhasil diunduh');
+  }
+
   const runDb = async (fn, errPrefix = 'Gagal menyimpan ke Supabase') => {
     if (!DB.isCloud()) return true;
     try {
@@ -1090,7 +1166,78 @@
     goTab: el => go(el.dataset.t),
     goKel: el => { U.f.kel = el.dataset.f; go('keluhan'); },
     fKel: el => { U.f.kel = el.dataset.f; render(); },
+    fKm: el => { U.f.km = el.dataset.f; render(); },
     fTg: el => { U.f.tg = el.dataset.f; render(); },
+    xlsTagihan: () => {
+      autoTagihan();
+      const f = U.f.tg || 'Semua', q = (U.q.tagihan || '').trim().toLowerCase();
+      const list = S.tagihan.filter(t => penh(t.pid)).filter(t => {
+        if (f !== 'Semua' && t.status !== f) return false;
+        if (!q) return true;
+        const k = kamarOf(t.pid) || {};
+        return (nama(t.pid) + ' ' + (k.no || '') + ' ' + per(t.mulai, t.bulan)).toLowerCase().includes(q);
+      }).sort((a, b) => a.mulai - b.mulai);
+      const rows = list.map((t, i) => {
+        const p = penh(t.pid) || {}, k = kamarOf(t.pid) || {};
+        return {
+          'No': i + 1,
+          'Kamar': k.no || '-',
+          'Penghuni': p.nama || '-',
+          'No HP': p.hp || '-',
+          'Periode': per(t.mulai, t.bulan),
+          'Nominal (Rp)': Number(t.nom || 0),
+          'Jatuh Tempo': tgl(t.mulai),
+          'Status': t.status,
+          'Tanggal Bayar': t.bayar ? tgl(t.bayar) : '-'
+        };
+      });
+      const totLunas = list.filter(t => t.status === 'Lunas').reduce((s, t) => s + Number(t.nom || 0), 0);
+      const totBelum = list.filter(t => t.status !== 'Lunas').reduce((s, t) => s + Number(t.nom || 0), 0);
+      if (rows.length) {
+        rows.push({ 'No': '', 'Kamar': '', 'Penghuni': 'TOTAL LUNAS', 'No HP': '', 'Periode': '', 'Nominal (Rp)': totLunas, 'Jatuh Tempo': '', 'Status': '', 'Tanggal Bayar': '' });
+        rows.push({ 'No': '', 'Kamar': '', 'Penghuni': 'TOTAL BELUM LUNAS', 'No HP': '', 'Periode': '', 'Nominal (Rp)': totBelum, 'Jatuh Tempo': '', 'Status': '', 'Tanggal Bayar': '' });
+      }
+      exportExcel('Rekap-Tagihan-TheHannaKost-' + iso(Date.now()), 'Rekap Tagihan', rows);
+    },
+    xlsRiwayat: () => {
+      const rk = U.f.rk || '', rc = U.f.rc || '';
+      const riw = S.keluhan.filter(k => k.sel && (!rk || k.no === rk) && (!rc || k.kat === rc)).map(k => ({ ts: k.sel, k }))
+        .concat(S.rawatLog.filter(l => (!rk || !l.no || l.no === rk) && (!rc || l.kat === rc)).map(l => ({ ts: l.ts, l })))
+        .sort((a, b) => b.ts - a.ts);
+      const rows = riw.map(({ k, l }, i) => k ? ({
+        'No': i + 1,
+        'Tanggal Selesai': tgl(k.sel),
+        'Jenis': 'Perbaikan Keluhan',
+        'Kamar': k.no,
+        'Kategori': k.kat,
+        'Keterangan': k.des,
+        'Durasi': dur(k.sel - k.dil)
+      }) : ({
+        'No': i + 1,
+        'Tanggal Selesai': tgl(l.ts),
+        'Jenis': 'Pemeliharaan Rutin',
+        'Kamar': lokasi(l.no),
+        'Kategori': l.kat,
+        'Keterangan': l.nama,
+        'Durasi': '-'
+      }));
+      exportExcel('Riwayat-Perbaikan-TheHannaKost-' + iso(Date.now()), 'Riwayat Perbaikan', rows);
+    },
+    editKelP: el => sheetEditKelP(el.dataset.id),
+    delKelAsk: el => {
+      const k = kel(el.dataset.id);
+      if (!k || k.status !== 'Diterima') return;
+      openSheet(`<h3>Hapus keluhan ini?</h3><p style="font-size:15px"><b>${esc(k.kat)}</b>: ${esc(k.des)}</p><p class="sm">Laporan yang dihapus tidak bisa dikembalikan.</p><button class="btn blk mt2" data-act="delKelYes" data-id="${k.id}">Ya, hapus keluhan</button><button class="btn blk o mt" data-act="close">Batal</button>`);
+    },
+    delKelYes: async el => {
+      const id = el.dataset.id;
+      const k = kel(id);
+      if (!k || k.status !== 'Diterima') { closeSheet(); return; }
+      S.keluhan = S.keluhan.filter(x => x.id !== id);
+      save();
+      await runDb(() => DB.deleteKeluhan(id));
+      closeSheet(); render(); toast('Keluhan dihapus');
+    },
     openKel: el => { U.tab = 'keluhan'; U.sub = el.dataset.id; U.draft = null; render(); scrollTo(0, 0); },
     back: () => { U.sub = null; U.draft = null; render(); scrollTo(0, 0); },
     dStat: el => { U.draft.status = el.dataset.s; render(); },
@@ -1308,6 +1455,17 @@
       Object.assign(j, { nom: +v.nom, bulan: +v.bulan, berikut: new Date(v.mulai + 'T00:00').getTime() });
       await runDb(() => DB.upsertJb(j));
       autoTagihan(); save(); closeSheet(); render(); toast('Jadwal pembayaran disimpan');
+    },
+    fEditKelP: async f => {
+      const k = kel(f.dataset.id);
+      if (!k || k.status !== 'Diterima') { closeSheet(); return; }
+      const des = (f.des.value || '').trim();
+      if (!des) { $('#ekerr').textContent = 'Tulis deskripsi singkat.'; return; }
+      k.kat = f.kat.value || k.kat;
+      k.des = des;
+      save();
+      await runDb(() => DB.upsertKeluhan(k));
+      closeSheet(); render(); toast('Keluhan diperbarui');
     }
   };
 
@@ -1324,6 +1482,7 @@
 
   document.addEventListener('input', e => {
     const t = e.target;
+    if (t.dataset.q) { U.q[t.dataset.q] = t.value; render(t.dataset.q); return; }
     if (t.dataset.d && U.draft) U.draft[t.dataset.d] = t.value;
     if (t.dataset.l) U.lap[t.dataset.l] = t.value;
     if (t.id === 'lid') U.lid = t.value;

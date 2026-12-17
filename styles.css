@@ -566,6 +566,50 @@ button.stc:hover {
   margin-bottom: 16px;
 }
 
+.toolbar-r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.search-in {
+  width: 250px;
+  max-width: 100%;
+  border: 1.5px solid #DDD6C8;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  background: #fff;
+  min-height: 38px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-in:focus {
+  outline: none;
+  border-color: var(--or);
+  box-shadow: 0 0 0 3px #FFE2BD;
+}
+
+.btn.xls {
+  background: #1D6F42;
+}
+
+.btn.xls:hover {
+  background: #165734;
+}
+
+.btn.del {
+  background: #fff;
+  color: var(--rdt);
+  border: 1.5px solid #F3B7B2;
+}
+
+.btn.del:hover {
+  background: var(--rd);
+}
+
 .fchips {
   display: flex;
   gap: 8px;

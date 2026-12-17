@@ -119,6 +119,12 @@
     if (error) throw error;
   }
 
+  async function deleteKeluhan(id) {
+    if (!sb) return;
+    const { error } = await sb.from('keluhan').delete().eq('id', id);
+    if (error) throw error;
+  }
+
   async function upsertTagihan(t) {
     if (!sb) return;
     const { error } = await sb.from('tagihan').upsert({
@@ -233,6 +239,7 @@
     upsertKamar,
     deleteKamar,
     upsertKeluhan,
+    deleteKeluhan,
     upsertTagihan,
     upsertJb,
     saveTarget,
